@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+rev=82c0ed97c633d3c9dd38be3f823025189a73e623
+checker=".tools/$rev/bin/monthly-check"
+if [[ ! -x $checker ]]; then
+  cargo install --locked --git https://github.com/Jesster58/rust-data-quality --rev "$rev" --root ".tools/$rev" monthly-check
+fi
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+# Never feed partial output or unvalidated text to psql.
+"$checker" < "${1:-data/monthly.csv}" > "$tmp" 2> rejects.csv || {
+  cat rejects.csv >&2
+  exit 1
+}
+./compose up -d --wait
+{
+  cat sql/begin.sql sql/schema.sql sql/stage.sql "$tmp"
+  echo '\.'
+  cat sql/merge.sql
+} | ./db

@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+set -euo pipefail
+exec ./compose exec -T db psql -X -U postgres -d lab -v ON_ERROR_STOP=1 "$@"

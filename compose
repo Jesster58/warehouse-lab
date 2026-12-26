@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")"
+# Respect explicit Docker settings. If the local daemon is unavailable,
+# expose the rootless Podman API only to this command in a private directory.
+if [[ -n ${DOCKER_HOST:-} || -n ${DOCKER_CONTEXT:-} ]] || docker info >/dev/null 2>&1; then
+    exec docker compose "$@"
+fi
+command -v podman >/dev/null || { echo 'Start Docker or install rootless Podman.' >&2; exit 1; }
+dir=$(mktemp -d)
+podman system service --time=0 "unix://$dir/api.sock" </dev/null >"$dir/log" 2>&1 &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true; rm -rf "$dir"' EXIT
+for _ in {1..100}; do
+    [[ -S $dir/api.sock ]] && break
+    sleep 0.05
+done
+[[ -S $dir/api.sock ]] || { cat "$dir/log" >&2; exit 1; }
+DOCKER_HOST="unix://$dir/api.sock" docker compose "$@"

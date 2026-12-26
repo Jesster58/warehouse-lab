@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+# Disposable project, separate from the interactive warehouse.
+export COMPOSE_PROJECT_NAME="wh-test-$$"
+trap './compose down -v' EXIT
+./load
+second=$(./load)
+[[ $(grep -c '^INSERT 0 0$' <<<"$second") -eq 4 ]]
+[[ $(./db -Atc 'select count(*),sum(strength),sum(deaths) from monthly') == '24|839431|17982' ]]
+[[ $(./db -Atc 'select count(*) from fact_deaths') == 72 ]]
+./db -c "SELECT change_label('other','Other causes','1855-01-01')"
+./db -c "SELECT change_label('other','Miscellaneous','1854-10-01')"
+./db -c "SELECT change_label('other','Other causes','1855-01-01')"
+./load
+[[ $(./db -Atc "select string_agg(n::text,',' order by valid_from) from (select valid_from,count(*) n from fact_deaths join dim_cause using(cause_id) where code='other' group by valid_from) s") == 6,3,15 ]]
+./load tests/correction.csv
+[[ $(./db -Atc 'select sum(deaths) from monthly') == 17983 ]]
+if ./load tests/invalid.csv; then exit 1; fi
+grep -q 'duplicate' rejects.csv
+[[ $(./db -Atc 'select sum(deaths) from monthly') == 17983 ]]
+echo 'Verified replay, totals, history, partial correction and atomic rejection.'

@@ -1,0 +1,1 @@
+https://raw.githubusercontent.com/vincentarelbundock/Rdatasets/1dcc2bf5f955cc1224a3e1307256e1fe86b68dae/csv/HistData/Nightingale.csv
